@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Compila Facturear.dll para VB.NET. En C# alcanza con agregar Facturear.cs al proyecto. -->
+  <PropertyGroup>
+    <TargetFrameworks>net35;net40;net45</TargetFrameworks>
+    <LangVersion>4</LangVersion>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- No todos los miembros públicos necesitan un comentario -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <DebugType>none</DebugType>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Authors>facture.ar</Authors>
+    <Product>Facturear</Product>
+    <Copyright>facture.ar, licencia MIT</Copyright>
+    <Description>SDK de facture.ar para .NET Framework: facturas electrónicas de ARCA (ex AFIP) con CAE.</Description>
+    <PackageId>Facturear.Framework</PackageId>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://www.facture.ar/developers</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/facturear/facturear-dotnet-framework</RepositoryUrl>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <!-- Los ensamblados de referencia de .NET viejos, que Visual Studio ya no instala. No se distribuye -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

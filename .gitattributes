@@ -1,0 +1,2 @@
+# Los fuentes van con BOM y CRLF, como los espera Visual Studio 2010: git no los toca
+*.cs -text

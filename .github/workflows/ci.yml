@@ -1,0 +1,107 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    name: ${{ matrix.bits }} bits
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { bits: 32, platform: x86, compilers: /c/Windows/Microsoft.NET/Framework/v4.0.30319 }
+          - { bits: 64, platform: x64, compilers: /c/Windows/Microsoft.NET/Framework64/v4.0.30319 }
+    defaults:
+      run:
+        shell: bash
+    env:
+      FACTUREAR_TEST_PFX: ${{ github.workspace }}\build\prueba.pfx
+    steps:
+      - uses: actions/checkout@v5
+      - name: Use the regional settings of Argentina
+        shell: pwsh
+        run: Set-Culture es-AR
+      - name: Install .NET Framework 3.5 if it is missing
+        shell: pwsh
+        run: |
+          if (Test-Path C:\Windows\Microsoft.NET\Framework64\v2.0.50727\mscorwks.dll) { 'Already installed' }
+          else { Install-WindowsFeature NET-Framework-Core }
+      - name: Create a certificate that nobody trusts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory build | Out-Null
+          $certificate = New-SelfSignedCertificate -DnsName 127.0.0.1 -CertStoreLocation Cert:\CurrentUser\My -Provider 'Microsoft Enhanced RSA and AES Cryptographic Provider' -KeySpec KeyExchange
+          Export-PfxCertificate $certificate -FilePath $env:FACTUREAR_TEST_PFX -Password (ConvertTo-SecureString prueba -AsPlainText -Force)
+      - name: Start the mock API
+        run: |
+          python test/mock_server.py > /dev/null 2>&1 &
+          curl --retry 20 --retry-connrefused --retry-delay 1 -sf http://127.0.0.1:8765/__health
+
+      # MSBuild con los ensamblados de referencia de cada versión
+      - name: Build
+        run: dotnet build test/Tests.csproj -c Release -p:TestPlatform=${{ matrix.platform }}
+      - name: Test each target framework
+        run: |
+          failed=0
+          for target in net35 net40 net45 net48; do
+            echo "== $target"
+            test/bin/Release/$target/Tests.exe 2>&1 | tee build/$target.txt || failed=1
+            grep -q "^\.NET .*, ${{ matrix.bits }} bits" build/$target.txt || failed=1
+          done
+          # La de 3.5 tiene que haber corrido en .NET 3.5, no en 4.x
+          grep -q '^\.NET 2\.0\.50727' build/net35.txt || failed=1
+          exit $failed
+      - name: Test on current .NET
+        if: ${{ !cancelled() && matrix.bits == 64 }}
+        run: dotnet test/bin/Release/net10.0/Tests.dll
+
+      # Los compiladores de C# 5 y VB 11 que vienen con Windows, limitados a la sintaxis de Visual Studio 2010
+      - name: Build and test with the compiler of .NET Framework 4
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p build/old
+          csc="${{ matrix.compilers }}/csc.exe -nologo -langversion:4"
+          $csc -warn:4 -warnaserror+ -target:library '-out:build\old\Facturear.dll' 'src\Facturear.cs'
+          $csc -platform:${{ matrix.platform }} '-r:build\old\Facturear.dll' '-out:build\old\Tests.exe' 'test\Tests.cs'
+          build/old/Tests.exe
+      - name: Run the examples of the README
+        if: ${{ !cancelled() }}
+        run: |
+          python test/readme.py build/readme http://127.0.0.1:8765
+          cp test/bin/Release/net40/Facturear.dll build/readme
+          cd build/readme
+          references="-r:System.dll -r:System.Core.dll -r:System.Web.dll -r:System.Windows.Forms.dll -r:System.Drawing.dll"
+          ${{ matrix.compilers }}/csc.exe -nologo -langversion:4 -target:library $references -out:EjemplosCs.dll Ejemplos.cs '..\..\src\Facturear.cs'
+          ${{ matrix.compilers }}/vbc.exe -nologo -langversion:10 -target:library $references -r:Facturear.dll -out:EjemplosVb.dll Ejemplos.vb
+          ${{ matrix.compilers }}/csc.exe -nologo -langversion:4 -platform:${{ matrix.platform }} $references -out:Readme.exe '..\..\test\Readme.cs'
+          ./Readme.exe EjemplosCs.dll
+          ./Readme.exe EjemplosVb.dll
+
+      # El único pedido al servidor real: un GET público, sin datos y con el certificado comprobado
+      - name: Connect to facture.ar with TLS 1.2
+        if: ${{ !cancelled() }}
+        run: |
+          test/bin/Release/net35/Tests.exe --real
+          test/bin/Release/net40/Tests.exe --real
+
+      - name: Collect the DLLs
+        if: matrix.bits == 64
+        run: |
+          mkdir -p build/dll
+          for target in net35 net40 net45; do
+            mkdir build/dll/$target
+            cp src/bin/Release/$target/Facturear.dll src/bin/Release/$target/Facturear.xml build/dll/$target
+          done
+          cp LICENSE build/dll/LICENSE.txt
+      # Se baja como Facturear-dll.zip, el archivo que el README busca en la versión publicada
+      - uses: actions/upload-artifact@v7
+        if: matrix.bits == 64
+        with:
+          name: Facturear-dll
+          path: build/dll
+          if-no-files-found: error

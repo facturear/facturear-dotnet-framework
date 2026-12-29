@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- net48 usa el TLS que diga Windows; las anteriores, el de su época. En .NET actual se compila el fuente, no la DLL -->
+  <PropertyGroup>
+    <TargetFrameworks>net35;net40;net45;net48;net10.0</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <LangVersion Condition="'$(TargetFramework)' != 'net10.0'">4</LangVersion>
+    <Nullable Condition="'$(TargetFramework)' == 'net10.0'">enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <IsPackable>false</IsPackable>
+    <!-- x86 o x64: solo para las pruebas, la DLL es siempre la misma -->
+    <PlatformTarget Condition="'$(TestPlatform)' != '' and '$(TargetFramework)' != 'net10.0'">$(TestPlatform)</PlatformTarget>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Tests.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <Compile Include="../src/Facturear.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' != 'net10.0'">
+    <ProjectReference Include="../src/Facturear.csproj" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>
